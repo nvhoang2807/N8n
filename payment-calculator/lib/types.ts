@@ -131,6 +131,8 @@ export type Unit = {
   grossArea: number;
   /** Diện tích thông thủy (m²) — cơ sở tính tiền sử dụng đất */
   netArea: number;
+  /** Diện tích sân vườn / ban công riêng (m²), chỉ để hiển thị (không dùng tính giá) */
+  gardenArea?: number;
   /** Giá công bố cố định (nếu có bảng giá từng căn). Không có thì dùng đơn giá × DT tim tường */
   price?: number;
 };

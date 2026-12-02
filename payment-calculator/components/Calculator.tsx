@@ -744,6 +744,7 @@ function UnitFacts({
       ["Hướng", unit.direction],
       ["DT tim tường", unit.grossArea > 0 ? `${unit.grossArea} m²` : undefined],
       ["DT thông thủy", unit.netArea > 0 ? `${unit.netArea} m²` : undefined],
+      ["DT sân vườn", unit.gardenArea ? `${unit.gardenArea} m²` : undefined],
       ...(project.priceOptions ?? []).map(
         (o): [string, string | undefined] => [o.label, o.choices[priceOpts[o.id] ?? o.default]?.label],
       ),

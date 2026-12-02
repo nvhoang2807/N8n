@@ -1,3 +1,4 @@
+import { HPOEL_DEFAULT_PRICE, HPOEL_UNIT_TYPES, happyOneElite } from "../data/happy-one-elite/index.ts";
 import { imperiaSensaPark } from "../data/imperia-sensa-park/index.ts";
 import {
   serenaRiverside,
@@ -253,6 +254,22 @@ export const migrations: Migration[] = [
     apply: (p) => {
       const add = serenaRiverside.optionalDiscounts.find((d) => d.id === "happy-surprise")!;
       return p.optionalDiscounts.some((d) => d.id === add.id) ? p : { ...p, optionalDiscounts: [...p.optionalDiscounts, add] };
+    },
+  },
+  {
+    // Happy One Elite: 784 căn theo mặt bằng từng tầng (360.happyoneelite.vn/floor-plan) và các loại sản phẩm tương ứng;
+    // căn nhân viên tự thêm (mã không có trong danh sách) được giữ lại
+    id: "2026-12-hpoel-can-theo-mat-bang",
+    projectId: "happy-one-elite",
+    apply: (p) => {
+      const inFile = new Set(happyOneElite.units.map((u) => u.code));
+      return {
+        ...p,
+        description: happyOneElite.description,
+        unitTypes: { ...p.unitTypes, ...HPOEL_UNIT_TYPES },
+        defaultUnitPrice: { ...p.defaultUnitPrice, ...HPOEL_DEFAULT_PRICE },
+        units: [...happyOneElite.units, ...p.units.filter((u) => !inFile.has(u.code))],
+      };
     },
   },
 ];

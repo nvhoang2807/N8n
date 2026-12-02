@@ -1,4 +1,5 @@
 import type { Loan, Milestone, PaymentMethod, Project } from "../../lib/types";
+import { units } from "./units.ts";
 
 /**
  * Happy One Elite — cấu hình theo file "FINAL-HPOEL_PTG.xlsx" (sheet "HPOEL - PBG", phiếu báo giá dự kiến 11/11/2026).
@@ -95,13 +96,24 @@ const LOAN: Loan = {
 /** Bảng tính tự gắn nhãn "Ngân hàng giải ngân" cho đợt payer = bank, nên không cần ghi chú */
 const bank: Partial<Milestone> = { payer: "bank", note: undefined };
 
+/** Loại sản phẩm theo mặt bằng trên 360.happyoneelite.vn (OFT = officetel → "OT" như Excel) */
+export const HPOEL_UNIT_TYPES: Record<string, string> = {
+  CH: "Căn hộ",
+  OT: "Officetel",
+  "TMDV-VP": "Thương mại dịch vụ – VP",
+  TMDV: "Thương mại dịch vụ (shop)",
+};
+
+/** Đơn giá mặc định 59,8 triệu/m² thông thủy cho mọi loại; nhân viên sửa được trên bảng tính */
+export const HPOEL_DEFAULT_PRICE: Record<string, number> = Object.fromEntries(Object.keys(HPOEL_UNIT_TYPES).map((k) => [k, 59_800_000]));
+
 export const happyOneElite: Project = {
   id: "happy-one-elite",
   name: "Happy One Elite",
   developer: "Vạn Xuân Group",
-  description: "Căn hộ & Officetel",
-  unitTypes: { CH: "Căn hộ", OT: "Officetel" },
-  defaultUnitPrice: {},
+  description: "784 căn: căn hộ, officetel & thương mại dịch vụ",
+  unitTypes: HPOEL_UNIT_TYPES,
+  defaultUnitPrice: HPOEL_DEFAULT_PRICE,
   timeline: { contractMonth: "2027-06", handoverMonth: "2029-07" },
   vatRate: 0.1,
   maintenanceRate: 0.02,
@@ -132,7 +144,7 @@ export const happyOneElite: Project = {
       default: 0,
     },
   ],
-  units: [],
+  units,
   methods: [
     method(
       "khong-vay-chuan",

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeQuote } from "./calc.ts";
 import { validateProject } from "./validate.ts";
+import { applyMigrations } from "./migrations.ts";
 import { happyOneElite as hpo } from "../data/happy-one-elite/index.ts";
 
 // Số liệu lấy từ file "FINAL-HPOEL_PTG.xlsx" (sheet HPOEL - PBG): căn EA.01.01, giá bán 3.150.000.000,
@@ -130,4 +131,39 @@ test("Ưu đãi trừ vào đợt thanh toán: kiểm tra cấu hình khi lưu t
     milestones: m.milestones.map((x) => (x.remainder ? { ...x, applyCredits: true } : x)),
   }));
   assert.ok(check({ methods: onRemainder }).errors.some((e) => e.includes("phần còn lại")));
+});
+
+test("Happy One Elite: 784 căn theo mặt bằng từng tầng (360.happyoneelite.vn)", () => {
+  const count = (type: string) => hpo.units.filter((u) => u.type === type).length;
+  assert.equal(hpo.units.length, 784);
+  assert.equal(new Set(hpo.units.map((u) => u.code)).size, 784, "mã căn không trùng");
+  assert.deepEqual([count("CH"), count("OT"), count("TMDV-VP"), count("TMDV")], [556, 159, 49, 20]);
+  assert.equal(hpo.units.filter((u) => u.gardenArea).length, 37);
+  assert.ok(hpo.units.every((u) => u.grossArea > 0 && u.netArea > 0 && u.netArea <= u.grossArea));
+  assert.ok(hpo.units.every((u) => hpo.unitTypes[u.type]), "mọi loại đã khai báo");
+
+  const u = (code: string) => hpo.units.find((x) => x.code === code)!;
+  assert.deepEqual(u("EA.07.03"), { code: "EA.07.03", type: "CH", grossArea: 70.82, netArea: 63.4, bedrooms: 2, bathrooms: 2, gardenArea: 18.14 });
+  assert.deepEqual(u("EB.25.14"), { code: "EB.25.14", type: "CH", grossArea: 37.03, netArea: 31.73, bedrooms: 1, bathrooms: 1 });
+  assert.equal(u("EA.05.26").type, "OT"); // OFT → OT như file Excel
+  assert.equal(u("EA.06.25").netArea, 32.35);
+  assert.equal(u("EA.01").type, "TMDV");
+  assert.equal(u("EA.25.06").gardenArea, 73.39);
+  assert.equal(u("EA.13.05").bedrooms, "1+");
+  assert.deepEqual(validateProject(hpo).errors, []);
+});
+
+test("Happy One Elite: migration thêm danh sách căn cho dự án đã lưu, giữ căn nhân viên tự thêm", () => {
+  const stored = {
+    ...hpo,
+    units: [{ code: "TAY-01", type: "OT", grossArea: 50.59, netArea: 50.59 }],
+    unitTypes: { CH: "Căn hộ", OT: "Officetel" },
+    migrations: [],
+  };
+  const { project, changed } = applyMigrations(stored);
+  assert.ok(changed);
+  assert.equal(project.units.length, 785);
+  assert.ok(project.units.some((x) => x.code === "TAY-01"));
+  assert.ok(project.unitTypes.TMDV && project.unitTypes["TMDV-VP"]);
+  assert.equal(applyMigrations(project).changed, false, "chạy một lần");
 });
