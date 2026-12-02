@@ -1,4 +1,5 @@
 import type { Project } from "../lib/types";
+import { happyOneElite } from "./happy-one-elite/index.ts";
 import { imperiaSensaPark } from "./imperia-sensa-park/index.ts";
 import { nortonPark } from "./norton-park/index.ts";
 import { palmRiver } from "./palm-river/index.ts";
@@ -64,5 +65,6 @@ export const defaultProjects: Project[] = [
   { ...palmRiver, order: 2 },
   { ...imperiaSensaPark, order: 3 },
   { ...nortonPark, order: 4 },
+  { ...happyOneElite, order: 5 },
   { ...sampleProject, order: 99, hidden: true },
 ];

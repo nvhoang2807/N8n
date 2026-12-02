@@ -7,10 +7,20 @@ import { saveProjectAction } from "@/app/admin/actions";
 import { computeQuote, formatPercent, formatVnd, unitListPrice } from "@/lib/calc.ts";
 import { parseUnitsTable, rowsToTable, UNIT_COLUMNS, unitsToRows, unitsToTable } from "@/lib/importUnits.ts";
 import { blankMethod, blankMilestone, slugify } from "@/lib/templates.ts";
-import type { Discount, Loan, Milestone, OptionalDiscount, PaymentMethod, PriceOption, Project, Unit } from "@/lib/types";
+import type {
+  Discount,
+  Loan,
+  Milestone,
+  OptionalDiscount,
+  PaymentCredit,
+  PaymentMethod,
+  PriceOption,
+  Project,
+  Unit,
+} from "@/lib/types";
 import { validateProject } from "@/lib/validate.ts";
 import type { SheetData } from "write-excel-file/browser";
-import { move, NumberField, PercentField, PercentListField, RowTools } from "./fields";
+import { MoneyListField, move, NumberField, PercentField, PercentListField, RowTools } from "./fields";
 import { fileToCompressedDataUrl, ImageTooLargeError } from "@/lib/imageUpload.ts";
 
 type Tab = "general" | "units" | "methods";
@@ -534,6 +544,8 @@ function GeneralTab({
         </button>
       </section>
 
+      <PaymentCreditsEditor credits={project.paymentCredits ?? []} onChange={(paymentCredits) => update({ paymentCredits })} />
+
       <section className="card">
         <h2>Ghi chú hiển thị cho khách</h2>
         <p className="muted small">Mỗi dòng là một ghi chú.</p>
@@ -545,6 +557,73 @@ function GeneralTab({
         />
       </section>
     </>
+  );
+}
+
+/** Ưu đãi số tiền cố định trừ vào đợt thanh toán (VD ưu đãi khảo sát nguyện vọng) — mỗi dự án tự khai báo */
+function PaymentCreditsEditor({ credits, onChange }: { credits: PaymentCredit[]; onChange: (list: PaymentCredit[]) => void }) {
+  return (
+    <section className="card">
+      <h2>Ưu đãi trừ vào đợt thanh toán</h2>
+      <p className="muted small">
+        Số tiền cố định nhân viên chọn khi tư vấn (VD: ưu đãi khảo sát nguyện vọng). Không làm giảm giá bán, VAT, phí bảo
+        trì hay tổng HĐMB — chỉ trừ vào đợt được tick “Trừ ưu đãi” trong tab PTTT. Dự án không có thì để trống.
+      </p>
+      {credits.length > 0 && (
+        <div className="table-wrap">
+          <table className="edit-table">
+            <thead>
+              <tr>
+                <th>Tên ưu đãi</th>
+                <th>Các mức cho chọn (đ)</th>
+                <th>Mặc định</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {credits.map((c, i) => {
+                const set = (patch: Partial<PaymentCredit>) => onChange(credits.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                return (
+                  <tr key={i}>
+                    <td>
+                      <input value={c.label} onChange={(e) => set({ label: e.target.value, id: slugify(e.target.value) || c.id })} />
+                    </td>
+                    <td>
+                      <MoneyListField value={c.options} onChange={(options) => set({ options })} />
+                    </td>
+                    <td>
+                      <select value={c.default} onChange={(e) => set({ default: Number(e.target.value) })}>
+                        {c.options.map((o) => (
+                          <option key={o} value={o}>
+                            {o === 0 ? "Không áp dụng" : `${formatVnd(o)} đ`}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <RowTools
+                        index={i}
+                        length={credits.length}
+                        onMove={(a, b) => onChange(move(credits, a, b))}
+                        onRemove={(j) => onChange(credits.filter((_, k) => k !== j))}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() =>
+          onChange([...credits, { id: `uu-dai-tien-${credits.length + 1}`, label: "", options: [0], default: 0 }])
+        }
+      >
+        + Thêm ưu đãi trừ vào đợt thanh toán
+      </button>
+    </section>
   );
 }
 
@@ -1027,6 +1106,8 @@ function MethodEditor({
     setMilestones(method.milestones.map((m, j) => (j === i ? { ...m, ...patch } : m)));
 
   const percentTotal = method.milestones.reduce((s, r) => s + (r.advance ? 0 : (r.percent ?? 0)), 0);
+  // Cột "Trừ ưu đãi" chỉ hiện khi dự án có ưu đãi trừ vào đợt (hoặc đợt đã tick sẵn, để còn bỏ tick được)
+  const hasCredits = (project.paymentCredits ?? []).length > 0 || method.milestones.some((m) => m.applyCredits);
 
   return (
     <>
@@ -1104,8 +1185,9 @@ function MethodEditor({
         </div>
         <p className="muted small">
           Tỷ lệ tính trên <strong>giá căn hộ gồm VAT (chưa phí bảo trì)</strong>, hoặc trên giá công bố (chưa CK, chưa VAT)
-          nếu chọn ở từng đợt. Cọc/VBTT đánh dấu “Ứng trước” sẽ được trừ vào
+          / giá sau CK chưa VAT nếu chọn ở từng đợt. Cọc/VBTT đánh dấu “Ứng trước” sẽ được trừ vào
           đợt kế tiếp có đánh dấu “Trừ ứng trước” và không tính vào tổng 100%.
+          {hasCredits && " Đợt tick “Trừ ưu đãi” sẽ được trừ số tiền ưu đãi khách chọn (mục “Ưu đãi trừ vào đợt thanh toán” ở tab Thông tin chung)."}
         </p>
         <div className="table-wrap">
           <table className="edit-table milestones">
@@ -1118,6 +1200,7 @@ function MethodEditor({
                 <th>Hoặc số tiền cố định</th>
                 <th title="Cọc / VBTT: sẽ được trừ vào đợt sau">Ứng trước</th>
                 <th title="Trừ các khoản ứng trước chưa cấn trừ">Trừ ứng trước</th>
+                {hasCredits && <th title="Trừ ưu đãi số tiền cố định (mục “Ưu đãi trừ vào đợt thanh toán”) vào đợt này">Trừ ưu đãi</th>}
                 <th title="Cộng phí bảo trì vào đợt này">+ Phí BT</th>
                 <th title="Đợt cuối = tổng HĐMB − các đợt trước">Phần còn lại</th>
                 <th title="Ngân hàng giải ngân đợt này">NH giải ngân</th>
@@ -1148,11 +1231,26 @@ function MethodEditor({
                         className="narrow"
                         title="Tỷ lệ tính trên"
                         value={m.percentBase ?? "withVat"}
-                        onChange={(e) => setMilestone(i, { percentBase: e.target.value === "list" ? "list" : undefined })}
+                        onChange={(e) =>
+                          setMilestone(i, {
+                            percentBase: e.target.value === "list" || e.target.value === "net" ? e.target.value : undefined,
+                          })
+                        }
                       >
                         <option value="withVat">trên giá gồm VAT</option>
                         <option value="list">trên giá công bố</option>
+                        <option value="net">trên giá sau CK chưa VAT</option>
                       </select>
+                    )}
+                    {(m.addPendingVat || method.milestones.some((x) => x.percentBase === "net")) && (
+                      <label title="Cộng VAT của các đợt trước tính trên giá chưa VAT (VD VAT giai đoạn VBTT thu khi ký HĐMB)">
+                        <input
+                          type="checkbox"
+                          checked={!!m.addPendingVat}
+                          onChange={(e) => setMilestone(i, { addPendingVat: e.target.checked || undefined })}
+                        />{" "}
+                        + VAT đợt trước
+                      </label>
                     )}
                   </td>
                   <td>
@@ -1173,6 +1271,15 @@ function MethodEditor({
                       onChange={(e) => setMilestone(i, { deductAdvances: e.target.checked || undefined })}
                     />
                   </td>
+                  {hasCredits && (
+                    <td className="center">
+                      <input
+                        type="checkbox"
+                        checked={!!m.applyCredits}
+                        onChange={(e) => setMilestone(i, { applyCredits: e.target.checked || undefined })}
+                      />
+                    </td>
+                  )}
                   <td className="center">
                     <input
                       type="checkbox"

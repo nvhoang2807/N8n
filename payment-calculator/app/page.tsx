@@ -29,7 +29,7 @@ export default async function Home() {
             </p>
             {p.description && <p className="small">{p.description}</p>}
             <div className="stats">
-              <span>{p.units.length} căn</span>
+              <span>{p.units.length > 0 ? `${p.units.length} căn` : "Nhập căn theo bảng giá"}</span>
               <span>{p.methods.length} phương thức thanh toán</span>
             </div>
             <span className="cta">Xem bảng tính →</span>

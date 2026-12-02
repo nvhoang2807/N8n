@@ -55,13 +55,16 @@ type State = {
 
 const ADVISOR_KEY = "advisor";
 
+/** Các ưu đãi nhân viên chọn mức: chiết khấu % trên giá + ưu đãi số tiền trừ vào đợt thanh toán */
+const choosable = (project: Project) => [...project.optionalDiscounts, ...(project.paymentCredits ?? [])];
+
 function initialState(project: Project): State {
   return {
     unitCode: project.units[0]?.code ?? "",
     unitPrice: "",
     listTotal: "",
     methodId: project.methods[0]?.id ?? "",
-    optional: Object.fromEntries(project.optionalDiscounts.map((d) => [d.id, d.default])),
+    optional: Object.fromEntries(choosable(project).map((d) => [d.id, d.default])),
     priceOpts: Object.fromEntries((project.priceOptions ?? []).map((o) => [o.id, o.default])),
     contractDate: "",
     cash: "",
@@ -118,7 +121,7 @@ function stateFromUrl(project: Project): State {
     const raw = q.get(`gia_${o.id}`);
     if (raw !== null && o.choices[Number(raw)]) s.priceOpts[o.id] = Number(raw);
   }
-  for (const d of project.optionalDiscounts) {
+  for (const d of choosable(project)) {
     const raw = q.get(`ck_${d.id}`);
     if (raw !== null && d.options.includes(Number(raw))) s.optional[d.id] = Number(raw);
   }
@@ -136,7 +139,7 @@ function stateToUrl(project: Project, s: State): string {
     if (v !== o.default) q.set(`gia_${o.id}`, String(v));
   }
   // Chỉ ghi mức khác mặc định (kể cả 0 khi mặc định khác 0)
-  for (const d of project.optionalDiscounts) {
+  for (const d of choosable(project)) {
     const v = s.optional[d.id] ?? d.default;
     if (v !== d.default) q.set(`ck_${d.id}`, String(v));
   }
@@ -495,7 +498,7 @@ export default function Calculator({
               })()}
             </label>
           )}
-          {unit && !customMode && (
+          {unit && (
             <label>
               Giá niêm yết cả căn (đ) — tùy chọn
               <input
@@ -539,6 +542,22 @@ export default function Calculator({
                   </option>
                 ))}
               </select>
+            </label>
+          ))}
+          {(project.paymentCredits ?? []).map((c) => (
+            <label key={c.id}>
+              {c.label}
+              <select
+                value={state.optional[c.id] ?? c.default}
+                onChange={(e) => update({ optional: { ...state.optional, [c.id]: Number(e.target.value) } })}
+              >
+                {c.options.map((o) => (
+                  <option key={o} value={o}>
+                    {o === 0 ? "Không áp dụng" : `${formatVnd(o)} đ`}
+                  </option>
+                ))}
+              </select>
+              <small className="muted">Trừ vào đợt thanh toán, không làm giảm giá trị HĐMB</small>
             </label>
           ))}
           <label>
@@ -843,6 +862,23 @@ function Breakdown({ project, quote }: { project: Project; quote: Quote }) {
               </td>
               <td className="num">{formatVnd(quote.total)}</td>
             </tr>
+            {quote.creditApplied > 0 && (
+              <>
+                {quote.credits.map((c) => (
+                  <tr key={c.label}>
+                    <td>
+                      {c.label}
+                      {creditTarget(quote) ? ` (trừ vào ${creditTarget(quote)})` : ""}
+                    </td>
+                    <td className="num good">−{formatVnd(c.amount)}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td>Khách hàng thanh toán sau ưu đãi</td>
+                  <td className="num">{formatVnd(quote.total - quote.creditApplied)}</td>
+                </tr>
+              </>
+            )}
           </tfoot>
         </table>
       </div>
@@ -853,7 +889,7 @@ function Breakdown({ project, quote }: { project: Project; quote: Quote }) {
         </div>
         <div>
           <span>Tổng chiết khấu</span>
-          <strong className="good">{formatShort(quote.totalDiscount)}</strong>
+          <strong className="good">{formatShort(quote.totalDiscount + quote.creditApplied)}</strong>
         </div>
         <div>
           <span>Khách tự thanh toán</span>
@@ -868,6 +904,11 @@ function Breakdown({ project, quote }: { project: Project; quote: Quote }) {
       </div>
     </>
   );
+}
+
+/** Tên đợt đã trừ ưu đãi số tiền (VD "VBTT – Đợt 1") */
+function creditTarget(quote: Quote): string | undefined {
+  return quote.schedule.find((r) => r.credit)?.label;
 }
 
 function Schedule({ quote }: { quote: Quote }) {
@@ -894,6 +935,11 @@ function Schedule({ quote }: { quote: Quote }) {
               <td className="due">
                 {r.due}
                 {r.note && <div className="muted small">{r.note}</div>}
+                {r.credit ? (
+                  <div className="muted small">
+                    Đã trừ {quote.credits.map((c) => c.label.toLowerCase()).join(", ")}: −{formatVnd(r.credit)} đ
+                  </div>
+                ) : null}
                 {r.payer === "bank" && <span className="tag">Ngân hàng giải ngân</span>}
               </td>
               {showDates && <td data-label="Dự kiến">{r.month ? formatMonth(r.month) : "—"}</td>}
@@ -906,7 +952,7 @@ function Schedule({ quote }: { quote: Quote }) {
         <tfoot>
           <tr>
             <td colSpan={showDates ? 4 : 3}>Tổng cộng</td>
-            <td className="num" data-label="Tổng cộng">{formatVnd(quote.total - quote.mismatch)}</td>
+            <td className="num" data-label="Tổng cộng">{formatVnd(quote.total - quote.creditApplied - quote.mismatch)}</td>
             <td />
           </tr>
         </tfoot>

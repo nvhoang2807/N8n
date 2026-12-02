@@ -21,7 +21,11 @@ export type ScheduleRow = {
   includesMaintenance: boolean;
   /** Tháng dự kiến thanh toán (YYYY-MM) khi đã biết tháng ký HĐMB */
   month?: string;
+  /** Số tiền ưu đãi (paymentCredits) đã trừ vào đợt này */
+  credit?: number;
 };
+
+export type CreditLine = { label: string; amount: number };
 
 /** Cách trả nợ: "declining" = dư nợ giảm dần (gốc đều), "annuity" = trả góp đều (gốc + lãi bằng nhau) */
 export type LoanType = "declining" | "annuity";
@@ -81,9 +85,13 @@ export type Quote = {
   /** Tổng giá trị HĐMB gồm VAT và phí bảo trì */
   total: number;
   schedule: ScheduleRow[];
+  /** Ưu đãi số tiền cố định đã trừ vào đợt thanh toán (không làm giảm tổng HĐMB) */
+  credits: CreditLine[];
+  /** Tổng ưu đãi đã trừ vào các đợt: tổng các đợt = total − creditApplied */
+  creditApplied: number;
   customerPays: number;
   bankPays: number;
-  /** total − tổng tiến độ; khác 0 nghĩa là cấu hình tiến độ chưa khớp */
+  /** total − creditApplied − tổng tiến độ; khác 0 nghĩa là cấu hình tiến độ chưa khớp */
   mismatch: number;
   loan?: LoanEstimate;
 };
@@ -93,7 +101,7 @@ export type QuoteInput = {
   listPrice: number;
   /** Diện tích thông thủy — để tính tiền sử dụng đất */
   netArea: number;
-  /** Mức chiết khấu tùy chọn đã chọn, theo id */
+  /** Mức chiết khấu tùy chọn (và ưu đãi trừ vào đợt thanh toán — paymentCredits) đã chọn, theo id */
   optionalDiscounts?: Record<string, number>;
   /** Mốc thời gian (tháng cố định) để ước tính tháng thanh toán của từng đợt */
   timeline?: TimelineInput;
@@ -237,27 +245,45 @@ export function computeQuote(
   const maintenance = round(maintenanceBase * project.maintenanceRate);
   const total = priceWithVat + maintenance;
 
+  const credits: CreditLine[] = (project.paymentCredits ?? [])
+    .map((c) => ({ label: c.label, amount: Math.max(round(input.optionalDiscounts?.[c.id] ?? c.default), 0) }))
+    .filter((c) => c.amount > 0);
+  const creditTotal = credits.reduce((s, c) => s + c.amount, 0);
+  let creditApplied = 0;
+
   let pendingAdvances = 0;
   let cumulative = 0;
   let percentSum = 0;
   let pendingAdvancePercent = 0;
+  /** Tiền đã thu trên giá chưa VAT (percentBase "net") mà chưa thu VAT */
+  let pendingNoVat = 0;
+  const baseOf = (m: Milestone) =>
+    m.percentBase === "list" ? listPrice : m.percentBase === "net" ? netPrice : priceWithVat;
   const months = resolveMonths(method.milestones, input.timeline ?? {});
   const schedule: ScheduleRow[] = method.milestones.map((m, i) => {
     let amount: number;
+    let credit: number | undefined;
     if (m.remainder) {
-      amount = total - cumulative;
+      amount = total - creditApplied - cumulative;
     } else {
-      const gross =
-        m.amount !== undefined
-          ? m.amount
-          : round((m.percentBase === "list" ? listPrice : priceWithVat) * (m.percent ?? 0));
+      const gross = m.amount !== undefined ? m.amount : round(baseOf(m) * (m.percent ?? 0));
       amount = gross;
+      if (m.percentBase === "net" && m.amount === undefined) pendingNoVat += gross;
+      if (m.addPendingVat) {
+        amount += round(pendingNoVat * project.vatRate);
+        pendingNoVat = 0;
+      }
       if (m.deductAdvances) {
         amount -= pendingAdvances;
         pendingAdvances = 0;
       }
       if (m.advance) pendingAdvances += gross;
       if (m.includeMaintenance) amount += maintenance;
+      if (m.applyCredits && creditTotal > creditApplied) {
+        credit = Math.min(creditTotal - creditApplied, Math.max(amount, 0));
+        amount -= credit;
+        creditApplied += credit;
+      }
     }
     cumulative += amount;
 
@@ -278,6 +304,7 @@ export function computeQuote(
       payer: m.payer ?? "customer",
       includesMaintenance: !!m.includeMaintenance,
       month: months[i] === undefined ? undefined : monthKey(months[i]),
+      ...(credit ? { credit } : {}),
     };
   });
 
@@ -296,9 +323,11 @@ export function computeQuote(
     maintenance,
     total,
     schedule,
+    credits,
+    creditApplied,
     customerPays: cumulative - bankPays,
     bankPays,
-    mismatch: total - cumulative,
+    mismatch: total - creditApplied - cumulative,
     loan: method.loan
       ? estimateLoan(method.loan, bankPays, input.rateAfter, input.termYears, input.loanType)
       : undefined,

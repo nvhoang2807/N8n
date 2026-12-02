@@ -115,6 +115,40 @@ export function PercentListField({ value, onChange }: { value: number[]; onChang
   );
 }
 
+/** Danh sách số tiền (VND) cách nhau dấu chấm phẩy, ví dụ "0; 12.500.000; 25.000.000" */
+export function MoneyListField({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+  const format = (v: number[]) => v.map((n) => vnd.format(n)).join("; ");
+  const [text, setText] = useState(format(value));
+  const focused = useRef(false);
+
+  useEffect(() => {
+    if (!focused.current) setText(format(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  return (
+    <input
+      value={text}
+      placeholder="VD: 0; 12.500.000; 25.000.000"
+      onFocus={() => (focused.current = true)}
+      onBlur={() => {
+        focused.current = false;
+        setText(format(value));
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(
+          e.target.value
+            .split(/[;|/]/)
+            .map((s) => parseNumber(s))
+            .filter((n): n is number => n !== undefined && n >= 0)
+            .map(Math.round),
+        );
+      }}
+    />
+  );
+}
+
 /** Nút nhỏ di chuyển / xóa phần tử trong danh sách */
 export function RowTools({
   index,

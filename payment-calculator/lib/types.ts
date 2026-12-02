@@ -44,6 +44,18 @@ export type OptionalDiscount = {
   base?: "list" | "running";
 };
 
+/**
+ * Ưu đãi số tiền cố định trừ vào đợt thanh toán (VD ưu đãi khảo sát nguyện vọng): không giảm giá bán,
+ * VAT, phí bảo trì hay tổng HĐMB — chỉ giảm số tiền khách đóng ở đợt có applyCredits.
+ */
+export type PaymentCredit = {
+  id: string;
+  label: string;
+  /** Các mức cho chọn (VND), 0 = không áp dụng */
+  options: number[];
+  default: number;
+};
+
 export type Milestone = {
   label: string;
   /** Thời điểm thanh toán hiển thị cho khách */
@@ -51,8 +63,15 @@ export type Milestone = {
   note?: string;
   /** Tỷ lệ trên Giá trị căn hộ gồm VAT (chưa phí bảo trì), hoặc trên giá công bố nếu percentBase = "list" */
   percent?: number;
-  /** Cơ sở tính tỷ lệ: "withVat" (mặc định) hoặc "list" = giá công bố chưa CK, chưa VAT */
-  percentBase?: "withVat" | "list";
+  /**
+   * Cơ sở tính tỷ lệ: "withVat" (mặc định), "list" = giá công bố chưa CK, chưa VAT,
+   * "net" = giá sau chiết khấu chưa VAT (VD giai đoạn VBTT; VAT thu sau ở đợt có addPendingVat)
+   */
+  percentBase?: "withVat" | "list" | "net";
+  /** Cộng VAT của các đợt trước đã thu trên giá chưa VAT (percentBase "net"), VD Đợt 1 ký HĐMB thu VAT giai đoạn VBTT */
+  addPendingVat?: boolean;
+  /** Trừ các ưu đãi số tiền cố định (Project.paymentCredits) vào đợt này */
+  applyCredits?: boolean;
   /** Số tiền cố định (VND), ví dụ tiền cọc */
   amount?: number;
   /**
@@ -163,6 +182,8 @@ export type Project = {
   /** Đơn giá tiền sử dụng đất (VND/m² thông thủy), trừ khỏi cơ sở tính VAT */
   landValuePerM2?: number;
   optionalDiscounts: OptionalDiscount[];
+  /** Ưu đãi số tiền cố định trừ vào đợt thanh toán (đợt có applyCredits), nhân viên chọn mức */
+  paymentCredits?: PaymentCredit[];
   /** Tùy chọn cộng/trừ % vào đơn giá, nhân viên chọn khi tính (VD loại bàn giao) */
   priceOptions?: PriceOption[];
   units: Unit[];

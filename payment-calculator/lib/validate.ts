@@ -49,6 +49,19 @@ export function validateProject(p: Project): ValidationResult {
     if (!d.options.includes(d.default)) errors.push(`Chiết khấu "${d.label}": mức mặc định phải nằm trong các mức cho chọn.`);
   }
 
+  const credits = p.paymentCredits ?? [];
+  const choiceIds = new Set(p.optionalDiscounts.map((d) => d.id));
+  for (const c of credits) {
+    const name = c.label?.trim() || c.id;
+    if (!c.label?.trim()) errors.push("Có ưu đãi trừ vào đợt thanh toán chưa đặt tên.");
+    if (!c.id || !SLUG.test(c.id)) errors.push(`Ưu đãi "${name}": mã không hợp lệ.`);
+    else if (choiceIds.has(c.id)) errors.push(`Trùng mã ưu đãi "${c.id}" (đặt tên khác với các chiết khấu tùy chọn).`);
+    choiceIds.add(c.id);
+    if (c.options.length === 0) errors.push(`Ưu đãi "${name}": chưa có mức nào.`);
+    else if (!c.options.includes(c.default)) errors.push(`Ưu đãi "${name}": mức mặc định phải nằm trong các mức cho chọn.`);
+    if (c.options.some((o) => !(o >= 0))) errors.push(`Ưu đãi "${name}": số tiền không hợp lệ.`);
+  }
+
   for (const o of p.priceOptions ?? []) {
     if (!o.id || !SLUG.test(o.id)) errors.push(`Tùy chọn đơn giá "${o.label}": mã không hợp lệ.`);
     if (o.choices.length === 0) errors.push(`Tùy chọn đơn giá "${o.label}": chưa có lựa chọn nào.`);
@@ -90,6 +103,15 @@ export function validateProject(p: Project): ValidationResult {
     }
     if (!m.milestones.some((r) => r.includeMaintenance)) {
       warnings.push(`PTTT "${name}": chưa có đợt nào thu phí bảo trì.`);
+    }
+    if (credits.length > 0 && !m.milestones.some((r) => r.applyCredits && !r.remainder)) {
+      warnings.push(`PTTT "${name}": chưa có đợt nào tick “Trừ ưu đãi” — ưu đãi trừ vào đợt thanh toán sẽ không được trừ.`);
+    }
+    if (credits.length === 0 && m.milestones.some((r) => r.applyCredits)) {
+      warnings.push(`PTTT "${name}": có đợt tick “Trừ ưu đãi” nhưng dự án chưa khai báo ưu đãi trừ vào đợt thanh toán.`);
+    }
+    if (m.milestones.some((r) => r.applyCredits && r.remainder)) {
+      errors.push(`PTTT "${name}": không tick “Trừ ưu đãi” ở đợt “phần còn lại”.`);
     }
     const hasBank = m.milestones.some((r) => r.payer === "bank");
     if (m.loan && !hasBank) warnings.push(`PTTT "${name}": có khoản vay nhưng không có đợt nào ngân hàng giải ngân.`);
