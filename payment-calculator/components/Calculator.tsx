@@ -60,7 +60,8 @@ const choosable = (project: Project) => [...project.optionalDiscounts, ...(proje
 
 function initialState(project: Project): State {
   return {
-    unitCode: project.units[0]?.code ?? "",
+    // Dự án cho nhập căn ngoài danh sách: để trống, nhân viên tự chọn căn
+    unitCode: project.customUnits ? "" : (project.units[0]?.code ?? ""),
     unitPrice: "",
     listTotal: "",
     methodId: project.methods[0]?.id ?? "",
@@ -232,7 +233,8 @@ export default function Calculator({
   const listedUnit: Unit | undefined = state
     ? findUnit(project, state.unitCode)
     : undefined;
-  const customMode = !!state && !listedUnit && !!project.customUnits;
+  const customMode =
+    !!state && !listedUnit && !!project.customUnits && (!!state.unitCode || project.units.length === 0);
   const unit: Unit | undefined = customMode ? customUnit(project, state) : listedUnit;
 
   const perM2 = state?.unitPrice ? Number(state.unitPrice) : undefined;
@@ -585,7 +587,13 @@ export default function Calculator({
             Nhập loại căn, diện tích và đơn giá để tính. Giá gốc = đơn giá × DT {areaName}.
           </p>
         ) : (
-          !unit && state.unitCode && <p className="warn">Không tìm thấy mã căn “{state.unitCode}”.</p>
+          !unit && (
+            state.unitCode ? (
+              <p className="warn">Không tìm thấy mã căn “{state.unitCode}”.</p>
+            ) : (
+              <p className="muted small">Chọn mã căn để xem bảng tính.</p>
+            )
+          )
         )}
       </section>
 
